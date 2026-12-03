@@ -1,21 +1,21 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { useRefreshAll } from "./queries";
 import { friendlyError } from "../lib/errors";
 import { explorer } from "../lib/format";
 import { tr } from "../lib/i18n";
 import type { MessageSigner } from "../lib/offchain";
 import type { Signer, TxResult } from "../lib/stellar";
 import { useWallet } from "../lib/wallet";
-import { useRefreshAll } from "./queries";
 
-type Messages = {
-  loading: string;
-  success: string;
-};
+type Messages = { loading: string; success: string };
 
+/**
+ * Ejecuta una transacción firmada con la wallet o la cuenta de correo mostrando el progreso al usuario,
+ * y refresca los datos al terminar.
+ */
 export function useTx() {
-  const { address, googleUser, signTransaction, signMessage, openAuth } =
-    useWallet();
+  const { address, signTransaction, signMessage } = useWallet();
   const refreshAll = useRefreshAll();
   const [pending, setPending] = useState(false);
 
@@ -26,25 +26,19 @@ export function useTx() {
   ): Promise<TxResult<T> | null> {
     if (!address) {
       toast.error(
-        googleUser
-          ? tr(
-              `Vincula tu sesión de Google (${googleUser.email}) a una cuenta Stellar para firmar.`,
-              `Link your Google session (${googleUser.email}) to a Stellar account to sign.`,
-            )
-          : tr(
-              "Conecta tu wallet o entra con tu correo para continuar.",
-              "Connect your wallet or sign in with email to continue.",
-            ),
+        tr(
+          "Conecta tu wallet o entra con tu correo para continuar.",
+          "Connect your wallet or sign in with email to continue.",
+        ),
       );
-      openAuth();
       return null;
     }
 
     setPending(true);
     const id = toast.loading(msgs.loading, {
       description: tr(
-        "Revisa la ventana de tu wallet para firmar.",
-        "Check your wallet window to sign.",
+        "Revisa tu wallet o sesión para firmar la operación.",
+        "Check your wallet or session to sign the transaction.",
       ),
     });
 
@@ -60,9 +54,9 @@ export function useTx() {
           : undefined,
         action: res.hash
           ? {
-              label: tr("Ver", "View"),
+              label: tr("Ver en stellar.expert", "View on stellar.expert"),
               onClick: () =>
-                window.open(explorer.tx(res.hash), "_blank", "noopener"),
+                window.open(explorer.tx(res.hash), "_blank", "noopener,noreferrer"),
             }
           : undefined,
       });

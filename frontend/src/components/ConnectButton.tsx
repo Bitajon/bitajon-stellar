@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronDown,
   Droplets,
@@ -6,6 +7,7 @@ import {
   LogIn,
   LogOut,
   Mail,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { IS_TESTNET } from "../config";
@@ -15,6 +17,7 @@ import { friendlyError } from "../lib/errors";
 import { explorer, formatToken, shortAddress } from "../lib/format";
 import { tr } from "../lib/i18n";
 import { fundWithFriendbot, useWallet } from "../lib/wallet";
+import { TxReceiptCard, type ReceiptField } from "./TxReceiptCard";
 import { CopyButton, Spinner } from "./ui";
 
 /** Entrar con correo (Blux). */
@@ -44,8 +47,6 @@ export function ConnectButton({ full = false }: { full?: boolean }) {
     address,
     mode,
     email,
-    googleUser,
-    logoutGoogle,
     connecting,
     disconnect,
     isAdmin,
@@ -56,6 +57,7 @@ export function ConnectButton({ full = false }: { full?: boolean }) {
   const toFiat = useFiatValue();
   const refreshAll = useRefreshAll();
   const [open, setOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [funding, setFunding] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -69,51 +71,6 @@ export function ConnectButton({ full = false }: { full?: boolean }) {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  // 1. Entró con Google, pero aún no tiene wallet/cuenta Stellar conectada para firmar.
-  if (!address && googleUser) {
-    return (
-      <div className={`flex items-center gap-2 ${full ? "w-full flex-wrap" : ""}`}>
-        <button
-          type="button"
-          onClick={openAuth}
-          className={`btn-outline !py-2 !pr-3 !pl-2 ${
-            full ? "w-full justify-between" : ""
-          }`}
-        >
-          <span className="grid h-7 w-7 place-items-center overflow-hidden rounded-full bg-brand-600 text-xs font-bold text-white">
-            {googleUser.picture ? (
-              <img
-                src={googleUser.picture}
-                alt={googleUser.name}
-                className="h-full w-full object-cover"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              googleUser.email.slice(0, 1).toUpperCase()
-            )}
-          </span>
-          <span className="flex flex-col items-start leading-tight">
-            <span className="max-w-36 truncate text-xs font-semibold text-brand-900">
-              {googleUser.name}
-            </span>
-            <span className="text-[0.7rem] font-medium text-amber-700">
-              {tr("Conectar firma Stellar", "Connect Stellar signer")}
-            </span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={logoutGoogle}
-          className="rounded-xl px-2.5 py-2 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-rose-700"
-        >
-          {tr("Salir", "Sign out")}
-        </button>
-      </div>
-    );
-  }
-
-  // 2. Sin sesión ni wallet.
   if (!address) {
     return (
       <button
@@ -135,6 +92,43 @@ export function ConnectButton({ full = false }: { full?: boolean }) {
   const notFunded = balance.data === null;
   const fiat = balance.data ? toFiat(balance.data) : null;
 
+  const balanceValue = balance.isLoading
+    ? null
+    : notFunded
+      ? tr("Sin fondos en red", "No funds on network")
+      : formatToken(balance.data ?? 0n, 2);
+
+  const accountFields: ReceiptField[] = [
+    {
+      id: "native-balance",
+      label: tr("Saldo nativo", "Native balance"),
+      humanHint: tr(
+        "Saldo disponible en la red Stellar para comisiones y operaciones.",
+        "Available balance on the Stellar network for fees and transactions.",
+      ),
+      value: balanceValue,
+      referenceNote: fiat
+        ? tr(
+            `Equivalencia referencial: ${fiat}. Los valores en COP/USD son referenciales.`,
+            `Reference equivalent: ${fiat}. COP/USD values are for reference only.`,
+          )
+        : tr(
+            "Los valores en COP/USD son referenciales.",
+            "COP/USD values are for reference only.",
+          ),
+    },
+    {
+      id: "public-address",
+      label: tr("Dirección pública", "Public address"),
+      humanHint: tr(
+        "Identificador público de tu cuenta o wallet en Stellar para auditar saldos y movimientos.",
+        "Public identifier of your account or wallet on Stellar to audit balances and activity.",
+      ),
+      value: address,
+      mono: true,
+    },
+  ];
+
   async function fund() {
     if (!address) return;
     setFunding(true);
@@ -153,6 +147,78 @@ export function ConnectButton({ full = false }: { full?: boolean }) {
       setFunding(false);
     }
   }
+
+  const detailModal =
+    detailOpen && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/50 px-3 py-6 backdrop-blur-sm sm:px-6"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => {
+              if (!funding) setDetailOpen(false);
+            }}
+          >
+            <div className="flex min-h-full items-start justify-center sm:items-center">
+              <div
+                className="animate-rise my-auto max-h-[calc(100vh-3rem)] w-full max-w-lg space-y-2.5 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xl sm:p-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-white pb-1">
+                  <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                    {mode === "email"
+                      ? tr("Cuenta con correo", "Email account")
+                      : tr("Wallet conectada", "Connected wallet")}
+                    {isAdmin ? " · Admin" : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDetailOpen(false)}
+                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                    aria-label={tr("Cerrar", "Close")}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <TxReceiptCard
+                  title={tr("Detalle de cuenta", "Account details")}
+                  subtitle={
+                    mode === "email" && email
+                      ? email
+                      : tr(
+                          "Consulta tu saldo real y abre tu dirección en stellar.expert sin alterar los datos de la red.",
+                          "Check your live balance and open your address on stellar.expert without altering network data.",
+                        )
+                  }
+                  accountAddress={address}
+                  statusLabel={tr("Cuenta activa", "Active account")}
+                  fields={accountFields}
+                />
+
+                {IS_TESTNET && (
+                  <div className="flex justify-end pt-0.5">
+                    <button
+                      type="button"
+                      onClick={fund}
+                      disabled={funding}
+                      className="btn-primary !py-2 text-sm"
+                    >
+                      {funding ? (
+                        <Spinner className="h-4 w-4" />
+                      ) : (
+                        <Droplets className="h-4 w-4" />
+                      )}
+                      {tr("Obtener XLM de prueba", "Get test XLM")}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
 
   return (
     <div className="relative" ref={ref}>
@@ -204,11 +270,6 @@ export function ConnectButton({ full = false }: { full?: boolean }) {
                 {email}
               </p>
             )}
-            {googleUser && (
-              <p className="mt-1 truncate text-xs text-slate-600">
-                Google: {googleUser.email}
-              </p>
-            )}
             <div className="mt-1 flex items-center justify-between gap-2">
               <span className="break-all font-mono text-xs text-brand-900">
                 {shortAddress(address, 8)}
@@ -220,6 +281,16 @@ export function ConnectButton({ full = false }: { full?: boolean }) {
                 {fiat}
               </p>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setDetailOpen(true);
+              }}
+              className="mt-2 text-xs font-semibold text-brand-700 hover:underline"
+            >
+              {tr("Ver detalle de cuenta", "View account details")}
+            </button>
           </div>
 
           {IS_TESTNET && (
@@ -272,6 +343,8 @@ export function ConnectButton({ full = false }: { full?: boolean }) {
           </button>
         </div>
       )}
+
+      {detailModal}
     </div>
   );
 }
