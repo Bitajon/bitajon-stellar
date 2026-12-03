@@ -24,7 +24,7 @@ const save = () => writeFileSync(STATE, JSON.stringify(S, null, 2));
 
 const env = Object.fromEntries(
   readFileSync(resolve(here, "../.env.demo"), "utf8")
-    .split("\n")
+    .split(/\r?\n/)
     .map((l) => l.match(/^(VITE_[A-Z_]+)=(.*)$/))
     .filter(Boolean)
     .map((m) => [m[1], m[2].trim()]),
@@ -126,6 +126,14 @@ const FOUNDATIONS = {
     rut: "rut-semillas-demo.pdf",
     approve: false,
   },
+  fundacion_garagoa_test: {
+    legal_name: "Fundación Valle de Tenza Demo",
+    tax_id: "901.777.888-9",
+    email: "pruebas@valledetenza.demo",
+    description: "Fundación de demostración para pruebas locales y de testnet en Bitajon. Apoya actividades comunitarias y escolares.",
+    instagram: "@valledetenza.demo",
+    approve: true,
+  },
 };
 
 for (const [role, f] of Object.entries(FOUNDATIONS)) {
@@ -183,6 +191,9 @@ const PLAN = [
   { key: "refrigerios", owner: "fundacion_luz", name: "Refrigerios para la jornada alterna", location: "Suba, Bogotá", target: 500, milestone: 50, deadlineSec: 150,
     description: "Refrigerios para la jornada alterna del segundo semestre. Campaña de demostración que venció sin llegar a la meta: quienes donaron pueden pedir su reembolso.",
     donations: [["donante_carlos", 120]] },
+  { key: "talleres_lectura_test", owner: "fundacion_garagoa_test", name: "Talleres de lectura y útiles de prueba", location: "Garagoa, Boyacá", target: 300, milestone: 50, deadlineSec: 86400,
+    description: "Campaña de prueba para validar el flujo de creación, bóveda, donaciones y visualización en Stellar Expert antes de pasar a datos reales.",
+    donations: [] },
 ];
 
 for (const p of PLAN) {
